@@ -1,11 +1,11 @@
-# HEKA / pupil alignment (MATLAB)
+# OptoCardioInscopixAnalysisExtractCellsAndHeartRate: HEKA / pupil alignment (MATLAB)
 
 Aligns the HEKA recording (ECG, running, laser, sync channels) and the
 DeepLabCut pupil tracking to the Inscopix cell traces, and plots the cell map
 and traces with running, heart rate, RMSSD, laser and pupil underneath.
 
 Its input is the Inscopix export of a recording, from IDPS or from
-`../inscopix_processing` (same file names), plus the HEKA and pupil files.
+[OptoCardioInscopixCellFinder](https://github.com/BurdakovNeuroBiolLab/OptoCardioInscopixCellFinder) (same file names), plus the HEKA and pupil files.
 
 ## Files
 
@@ -26,11 +26,11 @@ calls the others.
 
 ## Usage
 
-Add this `heka_alignment` folder to the MATLAB path, set the current folder to the
+Add this repository's folder to the MATLAB path, set the current folder to the
 recording folder and run `A_Parent_Align_Heka_Pupil_Inscopix`
 by name. Each recording folder holds exactly one of each:
 
-- `*celltrace.csv`: cell traces (IDPS export or `../inscopix_processing`)
+- `*celltrace.csv`: cell traces (IDPS export or [OptoCardioInscopixCellFinder](https://github.com/BurdakovNeuroBiolLab/OptoCardioInscopixCellFinder))
 - `*celltrace-props.csv`: IDPS cell props
 - `*cellmap.tif` / `*cellmap.tiff`: cell map with white ROI outlines
 - `*L.mat`: HEKA export
