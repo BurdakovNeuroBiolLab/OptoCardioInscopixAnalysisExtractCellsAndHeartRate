@@ -27,7 +27,8 @@ nChannels = 9;         % channels per sweep in the HEKA export
 cutTheFront    = 0;    % 1 = drop the first cutTheFrontVal samples
 cutTheFrontVal = 5000;
 
-sampleInterval = 2.5;  % ms, also the gap added between sweeps
+sampleInterval = 2.5;  % ms, expected HEKA sample interval. Used to tell
+                       % whether the export's timestamps are in s or ms.
 
 limitLength = 0;       % 1 = keep only the first superLength samples
 superLength = 100000;
@@ -75,10 +76,24 @@ for fileLoop = filesToProcess
     % timestamp of the previous sweep.
     timeCol = cellfun(@(sweepData) sweepData(:, 1), rawCell(1:nChannels:end), ...
                       'UniformOutput', false);
+    % The export's timestamps can be in s or ms: compare the spacing of the
+    % first sweep with sampleInterval, and convert everything to ms.
+    nativeDt = median(diff(timeCol{1}));
+    if abs(nativeDt * 1000 - sampleInterval) <= 0.1 * sampleInterval
+        timeToMs = 1000;
+        fprintf('  HEKA timestamps are in s (%.4g s per sample); converted to ms\n', nativeDt);
+    elseif abs(nativeDt - sampleInterval) <= 0.1 * sampleInterval
+        timeToMs = 1;
+        fprintf('  HEKA timestamps are in ms (%.4g ms per sample)\n', nativeDt);
+    else
+        error(['%s: timestamps are %.4g apart, which is neither %g ms nor %g s. ' ...
+               'Check sampleInterval.'], fileName, nativeDt, sampleInterval, sampleInterval / 1000);
+    end
     for sweepLoop = 2:numel(timeCol)
         timeCol{sweepLoop} = timeCol{sweepLoop} - timeCol{sweepLoop}(1) ...
-                             + timeCol{sweepLoop-1}(end) + sampleInterval;
+                             + timeCol{sweepLoop-1}(end) + nativeDt;
     end
+    timeCol = cellfun(@(sweepTimes) sweepTimes * timeToMs, timeCol, 'UniformOutput', false);
     channelCols = cell(1, nChannels);
     for channelLoop = 1:nChannels
         channelCols{channelLoop} = vertcat(rawCell{channelLoop:nChannels:end});
