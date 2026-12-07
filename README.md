@@ -63,8 +63,8 @@ Files starting with `._` (macOS resource files) are ignored by every script.
   burst model (`classifyECGBursts`, `ECGBurstModel.mat`), as in
   `A_Batch_Laser_Blocks` of
   [OptoCardioPhotometryAnalysis](https://github.com/BurdakovNeuroBiolLab/OptoCardioPhotometryAnalysis).
-  Whether the recording is opto or ctrl comes from the recording folder or
-  HEKA file name (it must contain `opto` or `ctrl`), or set `treatment`. On
+  Whether the recording is opto or ctrl comes from the HEKA `*L.mat` file
+  name (it must contain `opto` or `ctrl`, not both), or set `treatment`. On
   ctrl recordings no response is expected, so a model 'misfire' counts as keep
   and a model 'keep' (an ECG change locked to the laser, most likely an
   artefact) as reject. The result is `burstTable` (one row per train, with

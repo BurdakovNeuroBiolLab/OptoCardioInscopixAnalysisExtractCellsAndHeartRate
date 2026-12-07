@@ -101,8 +101,8 @@ nmHrvStepSec      = 0.25;    % s, step between windows
 % (ECGBurstModel.mat, from OptoCardioPhotometryAnalysis). Needs the
 % Statistics and Machine Learning and Signal Processing Toolboxes.
 classifyLaser  = true;       % false = skip the laser-train classification
-treatment      = '';         % 'opto', 'ctrl', or '' = from the recording folder /
-                             % HEKA file name (must contain 'opto' or 'ctrl')
+treatment      = '';         % 'opto', 'ctrl', or '' = from the HEKA *L.mat file
+                             % name (must contain 'opto' or 'ctrl')
 burstModelFile = '';         % '' = ECGBurstModel.mat in this repository
 blockGapSec    = 5;          % s, laser off for longer than this starts a new block
 burstGapSec    = 0.3;        % s, a longer gap between pulses ends a train
@@ -404,18 +404,22 @@ laserTreatment    = '';
 if classifyLaser
     sampleSec = hekaDtMs / 1000;
 
-    % Opto or ctrl day: from the setting, else the recording folder / HEKA file name
+    % Opto or ctrl: from the setting, else the HEKA *L.mat file name
     laserTreatment = treatment;
     if isempty(laserTreatment)
-        [~, recordingFolder] = fileparts(pwd);
-        nameToSearch = lower([recordingFolder ' ' fileName]);
-        if contains(nameToSearch, 'opto')
+        hekaNameLower = lower(fileName);
+        isOpto = contains(hekaNameLower, 'opto');
+        isCtrl = contains(hekaNameLower, 'ctrl');
+        if isOpto && ~isCtrl
             laserTreatment = 'opto';
-        elseif contains(nameToSearch, 'ctrl')
+        elseif isCtrl && ~isOpto
             laserTreatment = 'ctrl';
+        elseif isOpto && isCtrl
+            error(['The HEKA file name %s contains both ''opto'' and ''ctrl''. ' ...
+                   'Set treatment to ''opto'' or ''ctrl''.'], fileName);
         else
-            error(['Cannot tell if this is an opto or ctrl recording: the folder or ' ...
-                   'HEKA file name must contain ''opto'' or ''ctrl'', or set treatment.']);
+            error(['Cannot tell if %s is an opto or ctrl recording: the HEKA file ' ...
+                   'name must contain ''opto'' or ''ctrl'', or set treatment.'], fileName);
         end
     end
     if ~ismember(laserTreatment, {'opto', 'ctrl'})
