@@ -4,6 +4,9 @@
 % and crops everything to the period where both the GRIN and camera sync
 % signals are running.
 %
+% Run on its own, or from A_Parent_Align_Heka_Pupil_Inscopix, which then
+% does the heart rate, HRV and laser-train classification.
+%
 % Outputs (photometry channels are dropped):
 %   extractedMatGRIN     (nSamples x 7)
 %   extractedMatGRINcrop (cropped to the GRIN/camera overlap)
@@ -11,8 +14,12 @@
 %            2 ECG (raw)               6 GRIN synch (binarised)
 %            3 run (edge events)       7 Cam Synch (binarised)
 %            4 Laser (binarised)
+%   outTitles            column names
+%   grinRise, grinFall, camRise, camFall   sync on/off samples (uncropped)
+%   cropStart, cropEnd   first and last sample of the crop (uncropped)
+%   fileName             the HEKA file
 % Channel 9 of the export is not used.
-% Last updated 23.11.2026
+% Last updated 07.12.2026
 
 %% Settings
 nChannels = 9;         % channels per sweep in the HEKA export
@@ -20,7 +27,7 @@ nChannels = 9;         % channels per sweep in the HEKA export
 cutTheFront    = 0;    % 1 = drop the first cutTheFrontVal samples
 cutTheFrontVal = 5000;
 
-sampleInterval = 2.5;     % ms, gap added between sweeps
+sampleInterval = 2.5;  % ms, also the gap added between sweeps
 
 limitLength = 0;       % 1 = keep only the first superLength samples
 superLength = 100000;
@@ -66,14 +73,16 @@ for fileLoop = filesToProcess
     % Timestamps are taken from the first channel of each sweep and made
     % continuous: each sweep starts one sample interval after the last
     % timestamp of the previous sweep.
-    timeCol = cellfun(@(x) x(:, 1), rawCell(1:nChannels:end), 'UniformOutput', false);
-    for sw = 2:numel(timeCol)
-        timeCol{sw} = timeCol{sw} - timeCol{sw}(1) + timeCol{sw-1}(end) + sampleInterval;
+    timeCol = cellfun(@(sweepData) sweepData(:, 1), rawCell(1:nChannels:end), ...
+                      'UniformOutput', false);
+    for sweepLoop = 2:numel(timeCol)
+        timeCol{sweepLoop} = timeCol{sweepLoop} - timeCol{sweepLoop}(1) ...
+                             + timeCol{sweepLoop-1}(end) + sampleInterval;
     end
     channelCols = cell(1, nChannels);
-    for ch = 1:nChannels
-        channelCols{ch} = vertcat(rawCell{ch:nChannels:end});
-        channelCols{ch} = channelCols{ch}(:, 2:end);
+    for channelLoop = 1:nChannels
+        channelCols{channelLoop} = vertcat(rawCell{channelLoop:nChannels:end});
+        channelCols{channelLoop} = channelCols{channelLoop}(:, 2:end);
     end
     superRigMatMaster = [vertcat(timeCol{:}) channelCols{:}];
 
@@ -90,9 +99,9 @@ for fileLoop = filesToProcess
 
     %% Figure 1: all raw HEKA traces (time column not plotted)
     figure('Renderer', 'painters', 'Position', [0 350 400 700]);
-    for ch = 1:nChannels
-        subplot(nChannels, 1, ch);
-        plot(timeVec, superRigMatMaster(:, ch + 1), '-k')
+    for channelLoop = 1:nChannels
+        subplot(nChannels, 1, channelLoop);
+        plot(timeVec, superRigMatMaster(:, channelLoop + 1), '-k')
     end
     xlabel('Time (ms)')
 
@@ -133,29 +142,29 @@ for fileLoop = filesToProcess
     figure;
     plotCols = find(keepCh ~= colTime);
     nPlot    = numel(plotCols);
-    ax       = gobjects(nPlot, 1);
-    for p = 1:nPlot
-        k = plotCols(p);
-        ax(p) = subplot(nPlot, 1, p);
-        plot(timeVec, extractedMatGRIN(:, k), '-k')
+    axPlots  = gobjects(nPlot, 1);
+    for plotLoop = 1:nPlot
+        plotCol = plotCols(plotLoop);
+        axPlots(plotLoop) = subplot(nPlot, 1, plotLoop);
+        plot(timeVec, extractedMatGRIN(:, plotCol), '-k')
         hold on
-        plot(timeCrop, extractedMatGRINcrop(:, k), '-b')
+        plot(timeCrop, extractedMatGRINcrop(:, plotCol), '-b')
         hold off
-        ylabel(outTitles{k})
+        ylabel(outTitles{plotCol})
     end
     xlabel('Time (ms)')
-    linkaxes(ax, 'x')
+    linkaxes(axPlots, 'x')
 
 end
 
 %% Local functions
-function [riseIdx, fallIdx] = syncOnOff(sig, sigName)
+function [riseIdx, fallIdx] = syncOnOff(syncTrace, traceName)
 % First sample of the first rising edge and last high sample before the
 % last falling edge of a binarised sync signal.
-d       = diff(sig);
-riseIdx = find(d == 1, 1, 'first') + 1;
-fallIdx = find(d == -1, 1, 'last');
+syncSteps = diff(syncTrace);
+riseIdx   = find(syncSteps == 1, 1, 'first') + 1;
+fallIdx   = find(syncSteps == -1, 1, 'last');
 if isempty(riseIdx) || isempty(fallIdx)
-    error('%s has no complete rise and fall', sigName);
+    error('%s has no complete rise and fall', traceName);
 end
 end

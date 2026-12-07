@@ -22,6 +22,10 @@ calls the others.
 | `continuous_hrv_mouse.m` | Windowed HR / HRV from beat times (Nik and Mattia, with fixes) |
 | `dfa_alpha1_local.m` | DFA alpha1 of an IBI series |
 | `flag_bad_ibi.m` | Marks IBIs from missed / extra beats |
+| `classifyECGBursts.m` | Labels every laser pulse train keep / misfire / reject with the ECG burst model |
+| `extractBurstFeatures.m` | ECG response and quality features of each pulse train (used by `classifyECGBursts`) |
+| `decideBurstLabel.m` | Turns the model's class probabilities into labels, leaning to reject |
+| `ECGBurstModel.mat` | The trained ECG burst model |
 | `Nik_and_Mattia_HeartRate_code_vs_Claude.md` | Comparison of the two heart-rate methods |
 
 ## Usage
@@ -48,10 +52,29 @@ Files starting with `._` (macOS resource files) are ignored by every script.
   Inscopix recording: its rising edge is the first frame, its falling edge the
   end of the last frame. Analogue channels are averaged per frame, run edge
   events are summed (encoder ticks per frame). Frames outside the GRIN/camera
-  crop are NaN. Heart rate is computed from ECG R peaks refined to
-  sub-sample timing (`hrDS`, bpm), after removing missed / extra beats; HRV
-  (HR, RMSSD, CVSD, CV_IBI, residual) comes from `continuous_hrv_mouse` in
-  10 s windows (`hrvDS`), and DFA alpha1 over the whole crop (`alpha1Whole`).
+  crop are NaN. Heart rate (`hrDS`, bpm) uses the method set in `hrMethod`:
+  `'nikMattia'` (default; band-pass + `findpeaks`, no beat rejection, HR
+  averaged over 3 s windows, as in preprocessMultipleMice_2) or `'claude'`
+  (R peaks refined to sub-sample timing, missed / extra beats removed, HR beat
+  to beat). HRV (HR, RMSSD, CVSD, CV_IBI, residual) comes from
+  `continuous_hrv_mouse` (`hrvDS`), and DFA alpha1 over the whole crop
+  (`alpha1Whole`). See `Nik_and_Mattia_HeartRate_code_vs_Claude.md`.
+  Every laser pulse train is then labelled keep / misfire / reject by the ECG
+  burst model (`classifyECGBursts`, `ECGBurstModel.mat`), as in
+  `A_Batch_Laser_Blocks` of
+  [OptoCardioPhotometryAnalysis](https://github.com/BurdakovNeuroBiolLab/OptoCardioPhotometryAnalysis).
+  Whether the recording is opto or ctrl comes from the recording folder or
+  HEKA file name (it must contain `opto` or `ctrl`), or set `treatment`. On
+  ctrl recordings no response is expected, so a model 'misfire' counts as keep
+  and a model 'keep' (an ECG change locked to the laser, most likely an
+  artefact) as reject. The result is `burstTable` (one row per train, with
+  onset in cell-trace time) and `laserDecisionDS` (per frame: 1 keep,
+  2 misfire, 0 reject), and the laser panel colours the trains green / orange
+  / red. A check figure shows the ECG and HR with the trains coloured. Set
+  `classifyLaser = false` to skip this. The model needs the Statistics and
+  Machine Learning and Signal Processing Toolboxes, and was trained on the
+  photometry rig's ECG (8 pulses at 15 Hz per train): check its labels against
+  the check figure on a few GRIN recordings before relying on them.
   The `plot_cellmap_and_traces` figure gets five panels under the cell
   traces on the same time axis: running (encoder ticks/s), heart rate,
   RMSSD, laser and pupil diameter. Set `nCellsToShow` at the top to a range of cells (1 = C00, e.g.
@@ -63,8 +86,9 @@ Files starting with `._` (macOS resource files) are ignored by every script.
 - `plot_cellmap_and_traces.m`: plots the cell map with colour-coded,
   labelled ROIs (left) next to the stacked traces in matching colours (right).
 - `Extract_HekaData_GRIN.m`: loads the HEKA sweeps, concatenates
-  channels, binarises digital channels and crops to the period where both
-  the GRIN and camera sync are high (`extractedMatGRINcrop`).
+  channels (with a continuous time column in ms), binarises digital channels
+  and crops to the period where both the GRIN and camera sync are high
+  (`extractedMatGRINcrop`). Can also be run on its own.
 - `pupilCircleFit.m`: circle fit to the DeepLabCut pupil points per
   video frame, with blink / poor-fit / outlier removal.
 - `alignPupilToHeka.m`: the Cam Synch period (first rise to last fall)
