@@ -72,9 +72,9 @@ Files starting with `._` (macOS resource files) are ignored by every script.
   2 misfire, 0 reject), and the laser panel colours the trains green / orange
   / red. A check figure shows the ECG and HR with the trains coloured. Set
   `classifyLaser = false` to skip this. The model needs the Statistics and
-  Machine Learning and Signal Processing Toolboxes, and was trained on the
-  photometry rig's ECG (8 pulses at 15 Hz per train): check its labels against
-  the check figure on a few GRIN recordings before relying on them.
+  Machine Learning and Signal Processing Toolboxes. It was trained on
+  photometry recordings from the same rig (same ECG amplifier, 8 pulses at
+  15 Hz per train), so it applies to the GRIN recordings unchanged.
   The `plot_cellmap_and_traces` figure gets five panels under the cell
   traces on the same time axis: running (encoder ticks/s), heart rate,
   RMSSD, laser and pupil diameter. Set `nCellsToShow` at the top to a range of cells (1 = C00, e.g.
