@@ -67,6 +67,8 @@ saveAligned = true;   % save hekaDS etc. to a .mat file in the current folder
 saveFigure  = true;   % save the main figure (cell map, selected cells' traces,
                       % HEKA/pupil panels) as .tif and .svg in the current folder
 figureDpi   = 300;    % resolution of the .tif
+openCellSelector = true;  % open select_cells_gui at the end to pick cells and
+                          % save them with pupil, running, heart rate and laser
 
 % Heart rate method
 %   'nikMattia' : band-pass + findpeaks, no beat rejection; HR is the
@@ -127,6 +129,9 @@ end
 childScripts = {'pupilCircleFit', 'plot_cellmap_and_traces', ...
                 'Extract_HekaData_GRIN', 'alignPupilToHeka', ...
                 'continuous_hrv_mouse', 'dfa_alpha1_local', 'flag_bad_ibi'};
+if openCellSelector
+    childScripts = [childScripts, {'select_cells_gui'}];
+end
 if classifyLaser
     childScripts = [childScripts, {'classifyECGBursts', 'extractBurstFeatures', ...
                                    'decideBurstLabel'}];
@@ -661,6 +666,15 @@ if showHRCheck
 end
 
 %% ---------------- Save data and figure ----------------
+% Cell map and ROI outlines from plot_cellmap_and_traces, for select_cells_gui
+% (now, or later from the saved file). The map is stored as uint8 to keep
+% the file small.
+cellMapData = struct('bg', uint8(round(bg * 255)), 'wy', wy, 'wx', wx, 'owner', owner, ...
+    'cxI', cxI, 'cyI', cyI, 'sizeAll', sizeAll, 'imageScale', imageScale, ...
+    'traceCol', traceCol, 'cellIdx', okIdx, 'mapFile', mapFile);
+cellMapData.names  = cellstr(cellNameAll);
+cellMapData.status = cellstr(statusAll);
+
 if saveAligned
     [~, tracesBase] = fileparts(traceFile);
     alignedFile = fullfile(pwd, [tracesBase '_hekaAligned.mat']);
@@ -668,6 +682,7 @@ if saveAligned
     save(alignedFile, 'hekaDS', 'hekaDSTitles', 'runDS', 'hrDS', 'laserDS', ...
          'pupilDS', 'hrvDS', 'hrvMetrics', 'alpha1Whole', 'hrMethod', 'hrvWinUsed', ...
          'burstTable', 'laserDecisionDS', 'laserTreatment', ...
+         'decisionNames', 'decisionCodes', 'decisionColour', 'cellMapData', ...
          't', 'data', 'traceNames', 'binStart', 'stretch', ...
          'alignMethod', 'rT', 'pupilHekaT', 'hekaFile', 'traceFile', 'pupilFile');
     fprintf('Saved %s\n', alignedFile);
@@ -681,6 +696,19 @@ if saveFigure
     set(fig, 'Renderer', 'painters');      % vector lines and text in the .svg
     print(fig, [figBase '.svg'], '-dsvg');
     fprintf('Saved %s.tif and .svg\n', figBase);
+end
+
+%% ---------------- Cell selection GUI ----------------
+if openCellSelector
+    guiInput = struct('cellMapData', cellMapData, 't', t, 'data', data, ...
+        'traceFile', traceFile, 'hekaFile', fileName, 'pupilDS', pupilDS, ...
+        'runDS', runDS, 'hrDS', hrDS, 'hrvDS', hrvDS, 'laserDS', laserDS, ...
+        'laserDecisionDS', laserDecisionDS, 'hrMethod', hrMethod, ...
+        'laserTreatment', laserTreatment, 'decisionCodes', decisionCodes);
+    guiInput.burstTable     = burstTable;
+    guiInput.decisionNames  = decisionNames;
+    guiInput.decisionColour = decisionColour;
+    select_cells_gui(guiInput);
 end
 
 %% ---------------- Helper ----------------

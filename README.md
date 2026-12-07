@@ -16,6 +16,7 @@ calls the others.
 |---|---|
 | `A_Parent_Align_Heka_Pupil_Inscopix.m` | Parent script: pupil and HEKA data aligned to the Inscopix cell-trace frames |
 | `plot_cellmap_and_traces.m` | Inscopix (IDPS) cell map and stacked traces |
+| `select_cells_gui.m` | GUI: pick cells on the cell map, scroll through their traces with pupil, running, heart rate and laser underneath, and save the selection |
 | `Extract_HekaData_GRIN.m` | HEKA data extraction |
 | `pupilCircleFit.m` | DeepLabCut pupil circle fit |
 | `alignPupilToHeka.m` | Pupil diameter onto the HEKA time base |
@@ -83,6 +84,21 @@ Files starting with `._` (macOS resource files) are ignored by every script.
   and the selected cells' outlines in black.
   The main figure is saved as `<traces>_cellmap_traces.tif` (300 dpi) and
   `.svg` in the current folder (`saveFigure`).
+- `select_cells_gui.m`: opens at the end of the parent script
+  (`openCellSelector`), or run `select_cells_gui` in a recording folder to
+  reopen it from the saved `*_hekaAligned.mat`. Left: the cell map; click an
+  ROI to select or deselect it, mouse wheel zooms, drag pans. Right, top: the
+  cell traces, 10 at a time, with a scroll bar (click a trace or its name to
+  select it). Right, bottom: pupil, running, heart rate and laser pulses
+  (trains coloured keep / misfire / reject) on the same time axis. Each
+  selected cell gets its own colour on the map and in the traces, as in the
+  results viewer of
+  [OptoCardioInscopixCellFinder](https://github.com/BurdakovNeuroBiolLab/OptoCardioInscopixCellFinder).
+  "Finish and save..." writes `<name>.csv` (time + the selected cells'
+  traces, with status and colour header rows), `<name>.mat` (the selected
+  traces, names, colours and centroids with pupil, running, heart rate, HRV,
+  laser decisions and the laser train table) and `<name>_figure.tif` / `.svg`
+  (map with the selected ROIs, their traces and the four panels).
 - `plot_cellmap_and_traces.m`: plots the cell map with colour-coded,
   labelled ROIs (left) next to the stacked traces in matching colours (right).
 - `Extract_HekaData_GRIN.m`: loads the HEKA sweeps, concatenates
