@@ -625,9 +625,14 @@ guiData.aligned = aligned;
 end
 
 function roiLabel = roiInteriors(imageSize, outlineY, outlineX, outlineOwner)
-% Image-sized label map: props row of the cell whose filled outline covers
-% each pixel (0 = none). Where ROIs overlap the smaller one wins, so it stays
-% clickable. As _roi_interiors in isx_viewer.py.
+% Image-sized label map: props row of the cell whose ROI area covers each
+% pixel (0 = none), so a click anywhere inside an ROI selects it. Where ROIs
+% overlap the smaller one wins, so it stays clickable.
+% A cell's area is its filled outline (as _roi_interiors in isx_viewer.py)
+% joined with the convex hull of its outline pixels. The hull is needed
+% because an outline is often not closed for one cell: parts of it go to a
+% neighbouring cell, or are too far from the centroid to be assigned, and a
+% fill of an open outline leaks out and leaves only the line itself.
 roiLabel = zeros(imageSize, 'uint32');
 roiCells = unique(outlineOwner(outlineOwner > 0));
 roiFills = cell(numel(roiCells), 1);
@@ -639,6 +644,16 @@ for roiLoop = 1:numel(roiCells)
     roiBox = false(max(roiY) - boxTop + 2, max(roiX) - boxLeft + 2);
     roiBox(sub2ind(size(roiBox), roiY - boxTop + 1, roiX - boxLeft + 1)) = true;
     filledBox = fillHoles(roiBox);
+    % Convex hull of the outline pixels (pixel corners, so thin ROIs count)
+    cornerX = [roiX - 0.5; roiX + 0.5; roiX - 0.5; roiX + 0.5] - boxLeft + 1;
+    cornerY = [roiY - 0.5; roiY - 0.5; roiY + 0.5; roiY + 0.5] - boxTop + 1;
+    try
+        hullIdx = convhull(cornerX, cornerY);
+        [boxX, boxY] = meshgrid(1:size(roiBox, 2), 1:size(roiBox, 1));
+        filledBox = filledBox | inpolygon(boxX, boxY, cornerX(hullIdx), cornerY(hullIdx));
+    catch
+        % too few distinct points for a hull: keep the filled outline
+    end
     [fillY, fillX] = find(filledBox);
     roiFills{roiLoop} = [fillY + boxTop - 1, fillX + boxLeft - 1];
     roiArea(roiLoop)  = numel(fillY);
