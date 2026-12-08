@@ -575,38 +575,51 @@ if classifyLaser
                                          [nFrames 1], @mode, NaN);
         end
 
-        % Check figure: one column per train, trainWindowSec either side of
-        % it. Top row raw ECG, bottom row HR; the train itself in its
-        % decision colour, laser pulses shaded blue.
+        % Check figures: one per train, trainWindowSec either side of it.
+        % Top raw ECG, bottom HR; the train itself in its decision colour,
+        % laser pulses shaded blue. All trains share the same y axes.
         ecgCrop       = extractedMatGRINcrop(:, strcmp(outTitles, 'ECG'));
         windowSamples = round(trainWindowSec / sampleSec);
         decisionText  = cellstr(decision);
         rowTraces     = {ecgCrop, hrCrop};
         rowNames      = {'ECG (raw)', 'HR (bpm)'};
-        figure('Name', sprintf('Laser trains (%s)', laserTreatment), ...
-               'Position', [50 450 max(600, 260 * nTrains) 550]);
+        trainWinIdx   = cell(nTrains, 1);
         for trainLoop = 1:nTrains
-            winIdx  = (max(1, trainStartIdx(trainLoop) - windowSamples) : ...
-                       min(nCrop, trainEndIdx(trainLoop) + windowSamples))';
+            trainWinIdx{trainLoop} = ...
+                (max(1, trainStartIdx(trainLoop) - windowSamples) : ...
+                 min(nCrop, trainEndIdx(trainLoop) + windowSamples))';
+        end
+        % Common y limits over every train window
+        allWinIdx = unique(vertcat(trainWinIdx{:}));
+        rowLims   = zeros(numel(rowTraces), 2);
+        for rowLoop = 1:numel(rowTraces)
+            rowValues = rowTraces{rowLoop}(allWinIdx);
+            rowLims(rowLoop, :) = [min(rowValues) max(rowValues)];
+            if ~all(isfinite(rowLims(rowLoop, :)))
+                rowLims(rowLoop, :) = [-1 1];
+            elseif diff(rowLims(rowLoop, :)) == 0
+                rowLims(rowLoop, :) = rowLims(rowLoop, 1) + [-1 1];
+            end
+        end
+        for trainLoop = 1:nTrains
+            winIdx  = trainWinIdx{trainLoop};
             winTime = (winIdx - trainStartIdx(trainLoop)) * sampleSec;  % 0 = train start
             inTrain = winIdx >= trainStartIdx(trainLoop) & winIdx <= trainEndIdx(trainLoop);
             colourIdx  = find(strcmp(decisionNames, decisionText{trainLoop}), 1);
             pulseEdges = diff([false; laserCrop(winIdx) > 0; false]);
             onStarts   = find(pulseEdges == 1);
             onEnds     = find(pulseEdges == -1) - 1;
+            figure('Name', sprintf('Laser train B%d T%d (%s): %s', blockCol(trainLoop), ...
+                                   trainCol(trainLoop), laserTreatment, decisionText{trainLoop}), ...
+                   'Position', [50 + 30 * (trainLoop - 1), 450 - 30 * (trainLoop - 1), 700, 500]);
             for rowLoop = 1:numel(rowTraces)
-                subplot(numel(rowTraces), nTrains, (rowLoop - 1) * nTrains + trainLoop);
+                subplot(numel(rowTraces), 1, rowLoop);
                 traceWin = rowTraces{rowLoop}(winIdx);
-                traceLim = [min(traceWin) max(traceWin)];
-                if ~all(isfinite(traceLim)) || diff(traceLim) == 0
-                    traceLim = mean(traceWin, 'omitnan') + [-1 1];
-                    if ~all(isfinite(traceLim)), traceLim = [-1 1]; end
-                end
                 hold on
                 for pulseLoop = 1:numel(onStarts)
                     patch(winTime([onStarts(pulseLoop) onEnds(pulseLoop) ...
                                    onEnds(pulseLoop) onStarts(pulseLoop)]), ...
-                          traceLim([1 1 2 2]), [0.3 0.6 1], 'EdgeColor', 'none', ...
+                          rowLims(rowLoop, [1 1 2 2]), [0.3 0.6 1], 'EdgeColor', 'none', ...
                           'FaceAlpha', 0.25);
                 end
                 plot(winTime, traceWin, '-', 'Color', [0.45 0.45 0.45])
@@ -616,11 +629,12 @@ if classifyLaser
                      'LineWidth', 1.2)
                 hold off
                 xlim(winTime([1 end]))
-                ylim(traceLim)
-                if trainLoop == 1, ylabel(rowNames{rowLoop}); end
+                ylim(rowLims(rowLoop, :))
+                ylabel(rowNames{rowLoop})
                 if rowLoop == 1
-                    title(sprintf('B%d T%d: %s', blockCol(trainLoop), trainCol(trainLoop), ...
-                                  decisionText{trainLoop}), 'Color', decisionColour{colourIdx})
+                    title(sprintf('Block %d, train %d (%s): %s', blockCol(trainLoop), ...
+                                  trainCol(trainLoop), laserTreatment, decisionText{trainLoop}), ...
+                          'Color', decisionColour{colourIdx})
                 else
                     xlabel('Time from train start (s)')
                 end
