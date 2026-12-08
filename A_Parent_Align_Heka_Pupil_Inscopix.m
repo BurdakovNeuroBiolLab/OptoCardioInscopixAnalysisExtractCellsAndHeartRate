@@ -104,7 +104,7 @@ nmHrvStepSec      = 0.25;    % s, step between windows
 % Statistics and Machine Learning and Signal Processing Toolboxes.
 classifyLaser  = true;       % false = skip the laser-train classification
 treatment      = '';         % 'opto', 'ctrl', or '' = from the HEKA *L.mat file
-                             % name (must contain 'opto' or 'ctrl')
+                             % name: 'ctrl' in the name -> ctrl, otherwise opto
 burstModelFile = '';         % '' = ECGBurstModel.mat in this repository
 blockGapSec    = 5;          % s, laser off for longer than this starts a new block
 burstGapSec    = 0.3;        % s, a longer gap between pulses ends a train
@@ -413,20 +413,13 @@ if classifyLaser
     % Opto or ctrl: from the setting, else the HEKA *L.mat file name
     laserTreatment = treatment;
     if isempty(laserTreatment)
-        hekaNameLower = lower(fileName);
-        isOpto = contains(hekaNameLower, 'opto');
-        isCtrl = contains(hekaNameLower, 'ctrl');
-        if isOpto && ~isCtrl
-            laserTreatment = 'opto';
-        elseif isCtrl && ~isOpto
+        % 'ctrl' in the file name -> ctrl; any other *L.mat (e.g. t45L.mat) -> opto
+        if contains(lower(fileName), 'ctrl')
             laserTreatment = 'ctrl';
-        elseif isOpto && isCtrl
-            error(['The HEKA file name %s contains both ''opto'' and ''ctrl''. ' ...
-                   'Set treatment to ''opto'' or ''ctrl''.'], fileName);
         else
-            error(['Cannot tell if %s is an opto or ctrl recording: the HEKA file ' ...
-                   'name must contain ''opto'' or ''ctrl'', or set treatment.'], fileName);
+            laserTreatment = 'opto';
         end
+        fprintf('Laser treatment from %s: %s\n', fileName, laserTreatment);
     end
     if ~ismember(laserTreatment, {'opto', 'ctrl'})
         error('Unknown treatment ''%s''. Use ''opto'' or ''ctrl''.', laserTreatment);
