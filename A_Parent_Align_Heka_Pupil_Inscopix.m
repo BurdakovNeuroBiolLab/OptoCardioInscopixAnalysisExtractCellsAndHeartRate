@@ -575,48 +575,56 @@ if classifyLaser
                                          [nFrames 1], @mode, NaN);
         end
 
-        % Check figure: one subplot per train, trainWindowSec either side of
-        % it. Raw ECG (left axis; the train itself in its decision colour),
-        % HR (right axis, red) and the laser pulses shaded blue.
+        % Check figure: one column per train, trainWindowSec either side of
+        % it. Top row raw ECG, bottom row HR; the train itself in its
+        % decision colour, laser pulses shaded blue.
         ecgCrop       = extractedMatGRINcrop(:, strcmp(outTitles, 'ECG'));
         windowSamples = round(trainWindowSec / sampleSec);
         decisionText  = cellstr(decision);
+        rowTraces     = {ecgCrop, hrCrop};
+        rowNames      = {'ECG (raw)', 'HR (bpm)'};
         figure('Name', sprintf('Laser trains (%s)', laserTreatment), ...
-               'Position', [50 550 max(600, 260 * nTrains) 380]);
+               'Position', [50 450 max(600, 260 * nTrains) 550]);
         for trainLoop = 1:nTrains
             winIdx  = (max(1, trainStartIdx(trainLoop) - windowSamples) : ...
                        min(nCrop, trainEndIdx(trainLoop) + windowSamples))';
             winTime = (winIdx - trainStartIdx(trainLoop)) * sampleSec;  % 0 = train start
-            colourIdx = find(strcmp(decisionNames, decisionText{trainLoop}), 1);
-            subplot(1, nTrains, trainLoop);
-            hold on
-            yyaxis left
-            ecgWin = ecgCrop(winIdx);
-            ecgLim = [min(ecgWin) max(ecgWin)];
-            if ~all(isfinite(ecgLim)) || diff(ecgLim) == 0, ecgLim = [-1 1]; end
+            inTrain = winIdx >= trainStartIdx(trainLoop) & winIdx <= trainEndIdx(trainLoop);
+            colourIdx  = find(strcmp(decisionNames, decisionText{trainLoop}), 1);
             pulseEdges = diff([false; laserCrop(winIdx) > 0; false]);
-            onStarts = find(pulseEdges == 1);
-            onEnds   = find(pulseEdges == -1) - 1;
-            for pulseLoop = 1:numel(onStarts)
-                patch(winTime([onStarts(pulseLoop) onEnds(pulseLoop) ...
-                               onEnds(pulseLoop) onStarts(pulseLoop)]), ...
-                      ecgLim([1 1 2 2]), [0.3 0.6 1], 'EdgeColor', 'none', ...
-                      'FaceAlpha', 0.25);
+            onStarts   = find(pulseEdges == 1);
+            onEnds     = find(pulseEdges == -1) - 1;
+            for rowLoop = 1:numel(rowTraces)
+                subplot(numel(rowTraces), nTrains, (rowLoop - 1) * nTrains + trainLoop);
+                traceWin = rowTraces{rowLoop}(winIdx);
+                traceLim = [min(traceWin) max(traceWin)];
+                if ~all(isfinite(traceLim)) || diff(traceLim) == 0
+                    traceLim = mean(traceWin, 'omitnan') + [-1 1];
+                    if ~all(isfinite(traceLim)), traceLim = [-1 1]; end
+                end
+                hold on
+                for pulseLoop = 1:numel(onStarts)
+                    patch(winTime([onStarts(pulseLoop) onEnds(pulseLoop) ...
+                                   onEnds(pulseLoop) onStarts(pulseLoop)]), ...
+                          traceLim([1 1 2 2]), [0.3 0.6 1], 'EdgeColor', 'none', ...
+                          'FaceAlpha', 0.25);
+                end
+                plot(winTime, traceWin, '-', 'Color', [0.45 0.45 0.45])
+                trainPart = traceWin;
+                trainPart(~inTrain) = NaN;
+                plot(winTime, trainPart, '-', 'Color', decisionColour{colourIdx}, ...
+                     'LineWidth', 1.2)
+                hold off
+                xlim(winTime([1 end]))
+                ylim(traceLim)
+                if trainLoop == 1, ylabel(rowNames{rowLoop}); end
+                if rowLoop == 1
+                    title(sprintf('B%d T%d: %s', blockCol(trainLoop), trainCol(trainLoop), ...
+                                  decisionText{trainLoop}), 'Color', decisionColour{colourIdx})
+                else
+                    xlabel('Time from train start (s)')
+                end
             end
-            plot(winTime, ecgWin, '-', 'Color', [0.45 0.45 0.45])
-            ecgTrain = ecgWin;
-            ecgTrain(winIdx < trainStartIdx(trainLoop) | winIdx > trainEndIdx(trainLoop)) = NaN;
-            plot(winTime, ecgTrain, '-', 'Color', decisionColour{colourIdx}, 'LineWidth', 1.2)
-            ylim(ecgLim)
-            if trainLoop == 1, ylabel('ECG (raw)'); end
-            yyaxis right
-            plot(winTime, hrCrop(winIdx), '-', 'Color', [0.85 0.1 0.1], 'LineWidth', 1)
-            if trainLoop == nTrains, ylabel('HR (bpm)'); end
-            hold off
-            xlim(winTime([1 end]))
-            xlabel('Time from train start (s)')
-            title(sprintf('B%d T%d: %s', blockCol(trainLoop), trainCol(trainLoop), ...
-                          decisionText{trainLoop}), 'Color', decisionColour{colourIdx})
         end
     end
 end

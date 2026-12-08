@@ -71,7 +71,8 @@ Files starting with `._` (macOS resource files) are ignored by every script.
   artefact) as reject. The result is `burstTable` (one row per train, with
   onset in cell-trace time) and `laserDecisionDS` (per frame: 1 keep,
   2 misfire, 0 reject), and the laser panel colours the trains green / orange
-  / red. A check figure has one panel per train (ECG, HR and laser pulses,
+  / red. A check figure has one column per train (ECG top row, HR bottom row,
+  laser pulses shaded,
   `trainWindowSec` = 5 s either side), titled with its decision. Set
   `classifyLaser = false` to skip this. The model needs the Statistics and
   Machine Learning and Signal Processing Toolboxes. It was trained on
