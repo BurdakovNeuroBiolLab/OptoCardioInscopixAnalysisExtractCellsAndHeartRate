@@ -87,7 +87,10 @@ Files starting with `._` (macOS resource files) are ignored by every script.
 - `select_cells_gui.m`: opens at the end of the parent script
   (`openCellSelector`), or run `select_cells_gui` in a recording folder to
   reopen it from the saved `*_hekaAligned.mat`. Left: the cell map; click an
-  ROI to select or deselect it, mouse wheel zooms, drag pans. Right, top: the
+  ROI to select or deselect it, mouse wheel zooms, drag pans. The Black /
+  White sliders under the map set its contrast (Reset contrast goes back),
+  and "Hide all ROIs" shows the map without outlines or labels; clicking
+  still selects cells. Right, top: the
   cell traces, 10 at a time, with a scroll bar (click a trace or its name to
   select it). Right, bottom: pupil, running, heart rate and laser pulses
   (trains coloured keep / misfire / reject) on the same time axis. Each

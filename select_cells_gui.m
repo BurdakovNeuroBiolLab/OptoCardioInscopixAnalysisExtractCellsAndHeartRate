@@ -7,7 +7,9 @@ function select_cells_gui(guiData)
 %
 % Layout
 %   Left          cell map with the ROI outlines. Click an ROI to select or
-%                 deselect it; mouse wheel zooms, drag pans.
+%                 deselect it; mouse wheel zooms, drag pans. The Black / White
+%                 sliders under the map set its contrast; "Hide all ROIs"
+%                 shows the map without outlines (clicks still select cells).
 %   Right, top    cell traces, 10 at a time, with a scroll bar (or the mouse
 %                 wheel over the traces). Click a trace or its name to select it.
 %   Right, bottom pupil, running, heart rate and laser pulses (trains coloured
@@ -88,6 +90,9 @@ firstRow  = 1;                                    % top visible trace row
 mapZoom   = 1;
 mapCentre = [imageWidth imageHeight] / 2;
 dragState = [];
+contrastLow  = 0;     % map value shown as black (0-1 of the stretched cell map)
+contrastHigh = 1;     % map value shown as white
+hideAllRois  = false; % true = map without any ROI outlines or labels
 
 %% ---------------- Figure and controls ----------------
 fig = figure('Name', 'Select cells', 'NumberTitle', 'off', 'Color', backgroundColour, ...
@@ -118,14 +123,42 @@ statusText = uicontrol(fig, 'Style', 'text', 'String', '', 'Units', 'normalized'
           'BackgroundColor', backgroundColour, 'ForegroundColor', [0.85 0.85 0.85]);
 
 % Left: cell map
-axMap = axes(fig, 'Position', [0.01 0.03 0.44 0.91]);
-mapImage = image(axMap, buildMapRgb(true));
+axMap = axes(fig, 'Position', [0.01 0.07 0.44 0.87]);
+mapImage = image(axMap, buildMapRgb(true, true));
 axis(axMap, 'image', 'off');
 hold(axMap, 'on');
 mapLabels = gobjects(0);
 [~, mapName, mapExt] = fileparts(cellMap.mapFile);
 title(axMap, sprintf('%s   (click: select, wheel: zoom, drag: pan)', [mapName mapExt]), ...
       'Color', 'w', 'Interpreter', 'none', 'FontSize', 9);
+
+% Under the map: contrast and hiding the ROIs
+mapControlY = 0.015; mapControlH = 0.03;
+uicontrol(fig, 'Style', 'text', 'String', 'Black', 'Units', 'normalized', ...
+          'Position', [0.01 mapControlY 0.03 mapControlH * 0.8], ...
+          'BackgroundColor', backgroundColour, 'ForegroundColor', 'w');
+blackSlider = uicontrol(fig, 'Style', 'slider', 'Min', 0, 'Max', 1, 'Value', contrastLow, ...
+          'Units', 'normalized', 'Position', [0.04 mapControlY 0.1 mapControlH * 0.8], ...
+          'TooltipString', 'Map value shown as black', 'Callback', @(~, ~) onContrast());
+uicontrol(fig, 'Style', 'text', 'String', 'White', 'Units', 'normalized', ...
+          'Position', [0.145 mapControlY 0.03 mapControlH * 0.8], ...
+          'BackgroundColor', backgroundColour, 'ForegroundColor', 'w');
+whiteSlider = uicontrol(fig, 'Style', 'slider', 'Min', 0, 'Max', 1, 'Value', contrastHigh, ...
+          'Units', 'normalized', 'Position', [0.175 mapControlY 0.1 mapControlH * 0.8], ...
+          'TooltipString', 'Map value shown as white', 'Callback', @(~, ~) onContrast());
+uicontrol(fig, 'Style', 'pushbutton', 'String', 'Reset contrast', 'Units', 'normalized', ...
+          'Position', [0.28 mapControlY 0.065 mapControlH], 'Callback', @(~, ~) resetContrast());
+hideRoisBox = uicontrol(fig, 'Style', 'checkbox', 'String', 'Hide all ROIs', 'Value', 0, ...
+          'Units', 'normalized', 'Position', [0.35 mapControlY 0.08 mapControlH], ...
+          'BackgroundColor', backgroundColour, 'ForegroundColor', 'w', ...
+          'Callback', @(src, ~) onHideRois(src));
+% update the map while a slider is dragged, not only when it is released
+try
+    addlistener(blackSlider, 'ContinuousValueChange', @(~, ~) onContrast());
+    addlistener(whiteSlider, 'ContinuousValueChange', @(~, ~) onContrast());
+catch
+    % older MATLAB: the map updates when the slider is released
+end
 
 % Right, top: traces with a scroll bar
 axTraces = axes(fig, 'Position', [0.53 0.42 0.43 0.52], 'Color', backgroundColour, ...
@@ -182,10 +215,16 @@ setStatus(sprintf('%d cells. Click ROIs on the map or traces to select them.', n
 
 %% ======================== nested functions ========================
 
-    function rgb = buildMapRgb(showUnselected)
-        % Greyscale map with the outlines: selected cells in their colour,
-        % the other offered cells yellow (or hidden), all other outlines grey.
-        mapR = bgImage; mapG = bgImage; mapB = bgImage;
+    function rgb = buildMapRgb(showUnselected, showOutlines)
+        % Greyscale map (with the current contrast) and the outlines:
+        % selected cells in their colour, the other offered cells yellow (or
+        % hidden), all other outlines grey. showOutlines = false: map only.
+        shownMap = min(max((bgImage - contrastLow) / (contrastHigh - contrastLow), 0), 1);
+        mapR = shownMap; mapG = shownMap; mapB = shownMap;
+        if ~showOutlines
+            rgb = cat(3, mapR, mapG, mapB);
+            return
+        end
         pixelColour = repmat(greyOutline, numel(outlineX), 1);
         drawPixel = ~offered;
         isUnselected = offered & selectionColourIdx(max(outlineOwner, 1)) == 0 & outlineOwner > 0;
@@ -207,9 +246,12 @@ setStatus(sprintf('%d cells. Click ROIs on the map or traces to select them.', n
     end
 
     function drawMap()
-        set(mapImage, 'CData', buildMapRgb(get(showUnselectedBox, 'Value') == 1));
+        set(mapImage, 'CData', buildMapRgb(get(showUnselectedBox, 'Value') == 1, ~hideAllRois));
         delete(mapLabels);
         selectedRows = find(selectionColourIdx > 0);
+        if hideAllRois
+            selectedRows = [];                   % no labels either
+        end
         mapLabels = gobjects(numel(selectedRows), 1);
         for labelLoop = 1:numel(selectedRows)
             propsRow = selectedRows(labelLoop);
@@ -218,6 +260,42 @@ setStatus(sprintf('%d cells. Click ROIs on the map or traces to select them.', n
                 cellMap.cyI(propsRow) - labelShift, cellNames(propsRow), ...
                 'Color', selectColours(selectionColourIdx(propsRow), :), ...
                 'FontSize', 8, 'FontWeight', 'bold', 'HitTest', 'off');
+        end
+    end
+
+    function onContrast()
+        newLow  = get(blackSlider, 'Value');
+        newHigh = get(whiteSlider, 'Value');
+        minGap  = 0.01;
+        if newHigh - newLow < minGap             % keep black below white
+            if newLow ~= contrastLow
+                newLow = max(0, newHigh - minGap);
+            else
+                newHigh = min(1, newLow + minGap);
+            end
+            newLow = min(newLow, newHigh - minGap);
+            set(blackSlider, 'Value', newLow);
+            set(whiteSlider, 'Value', newHigh);
+        end
+        contrastLow  = newLow;
+        contrastHigh = newHigh;
+        drawMap();
+    end
+
+    function resetContrast()
+        contrastLow = 0; contrastHigh = 1;
+        set(blackSlider, 'Value', contrastLow);
+        set(whiteSlider, 'Value', contrastHigh);
+        drawMap();
+    end
+
+    function onHideRois(src)
+        hideAllRois = get(src, 'Value') == 1;
+        drawMap();
+        if hideAllRois
+            setStatus('ROIs hidden. Clicking on the map still selects cells.');
+        else
+            setStatus('ROIs shown.');
         end
     end
 
@@ -527,7 +605,7 @@ setStatus(sprintf('%d cells. Click ROIs on the map or traces to select them.', n
         outFig = figure('Visible', 'off', 'Color', 'k', 'Position', [50 50 1600 900], ...
                         'InvertHardcopy', 'off');
         outMap = axes(outFig, 'Position', [0.02 0.05 0.44 0.9]);
-        image(outMap, buildMapRgb(false));
+        image(outMap, buildMapRgb(false, true));   % current contrast, selected ROIs
         axis(outMap, 'image', 'off');
         hold(outMap, 'on');
         for labelLoop = 1:nSelected
