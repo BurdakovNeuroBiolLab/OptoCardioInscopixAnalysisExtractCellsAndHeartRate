@@ -110,6 +110,7 @@ blockGapSec    = 5;          % s, laser off for longer than this starts a new bl
 burstGapSec    = 0.3;        % s, a longer gap between pulses ends a train
 preBlockSec    = 10;         % s of ECG before each block given to the model
 postBlockSec   = 10;         % s of ECG after each block given to the model
+trainWindowSec = 5;          % s shown either side of each train in the check figure
 decisionNames  = {'keep', 'misfire', 'reject'};
 decisionCodes  = [1 2 0];    % codes in laserDecisionDS / laserDecisionCrop
 decisionColour = {[0 0.8 0], [1 0.6 0], [1 0.2 0.2]};
@@ -514,11 +515,14 @@ if classifyLaser
         modelLabel  = strings(nTrains, 1);  decision    = strings(nTrains, 1);
         confidence  = nan(nTrains, 1);      needsReview = false(nTrains, 1);
         reason      = strings(nTrains, 1);
+        trainStartIdx = zeros(nTrains, 1);  trainEndIdx = zeros(nTrains, 1);
         for blockLoop = 1:nBlocks
             for trainLoop = 1:numel(blockBurstOnsetS{blockLoop})
                 trainRow = trainRow + 1;
                 startIdx = burstStartIdx{blockLoop}(trainLoop);
                 endIdx   = burstEndIdx{blockLoop}(trainLoop);
+                trainStartIdx(trainRow) = startIdx;
+                trainEndIdx(trainRow)   = endIdx;
                 blockCol(trainRow)    = blockLoop;
                 trainCol(trainRow)    = trainLoop;
                 onsetHekaS(trainRow)  = hekaT(startIdx);
@@ -571,32 +575,49 @@ if classifyLaser
                                          [nFrames 1], @mode, NaN);
         end
 
-        % Check figure: ECG and HR with every train coloured by its decision
-        laserCheckTimeS = hekaT - grinOnS;
-        panelTraces = {extractedMatGRINcrop(:, strcmp(outTitles, 'ECG')), hrCrop};
-        panelNames  = {'ECG (raw)', 'HR (bpm)'};
+        % Check figure: one subplot per train, trainWindowSec either side of
+        % it. Raw ECG (left axis; the train itself in its decision colour),
+        % HR (right axis, red) and the laser pulses shaded blue.
+        ecgCrop       = extractedMatGRINcrop(:, strcmp(outTitles, 'ECG'));
+        windowSamples = round(trainWindowSec / sampleSec);
+        decisionText  = cellstr(decision);
         figure('Name', sprintf('Laser trains (%s)', laserTreatment), ...
-               'Position', [100 550 1200 450]);
-        axLaserCheck = gobjects(numel(panelTraces), 1);
-        for panelLoop = 1:numel(panelTraces)
-            axLaserCheck(panelLoop) = subplot(numel(panelTraces), 1, panelLoop);
-            plot(laserCheckTimeS, panelTraces{panelLoop}, '-', 'Color', [0.6 0.6 0.6])
+               'Position', [50 550 max(600, 260 * nTrains) 380]);
+        for trainLoop = 1:nTrains
+            winIdx  = (max(1, trainStartIdx(trainLoop) - windowSamples) : ...
+                       min(nCrop, trainEndIdx(trainLoop) + windowSamples))';
+            winTime = (winIdx - trainStartIdx(trainLoop)) * sampleSec;  % 0 = train start
+            colourIdx = find(strcmp(decisionNames, decisionText{trainLoop}), 1);
+            subplot(1, nTrains, trainLoop);
             hold on
-            legendLines = gobjects(numel(decisionNames), 1);
-            for decisionLoop = 1:numel(decisionNames)
-                colouredTrace = panelTraces{panelLoop};
-                colouredTrace(laserDecisionCrop ~= decisionCodes(decisionLoop)) = NaN;
-                legendLines(decisionLoop) = plot(laserCheckTimeS, colouredTrace, '-', ...
-                    'Color', decisionColour{decisionLoop}, 'LineWidth', 1.5);
+            yyaxis left
+            ecgWin = ecgCrop(winIdx);
+            ecgLim = [min(ecgWin) max(ecgWin)];
+            if ~all(isfinite(ecgLim)) || diff(ecgLim) == 0, ecgLim = [-1 1]; end
+            pulseEdges = diff([false; laserCrop(winIdx) > 0; false]);
+            onStarts = find(pulseEdges == 1);
+            onEnds   = find(pulseEdges == -1) - 1;
+            for pulseLoop = 1:numel(onStarts)
+                patch(winTime([onStarts(pulseLoop) onEnds(pulseLoop) ...
+                               onEnds(pulseLoop) onStarts(pulseLoop)]), ...
+                      ecgLim([1 1 2 2]), [0.3 0.6 1], 'EdgeColor', 'none', ...
+                      'FaceAlpha', 0.25);
             end
+            plot(winTime, ecgWin, '-', 'Color', [0.45 0.45 0.45])
+            ecgTrain = ecgWin;
+            ecgTrain(winIdx < trainStartIdx(trainLoop) | winIdx > trainEndIdx(trainLoop)) = NaN;
+            plot(winTime, ecgTrain, '-', 'Color', decisionColour{colourIdx}, 'LineWidth', 1.2)
+            ylim(ecgLim)
+            if trainLoop == 1, ylabel('ECG (raw)'); end
+            yyaxis right
+            plot(winTime, hrCrop(winIdx), '-', 'Color', [0.85 0.1 0.1], 'LineWidth', 1)
+            if trainLoop == nTrains, ylabel('HR (bpm)'); end
             hold off
-            ylabel(panelNames{panelLoop})
-            if panelLoop == 1
-                legend(legendLines, decisionNames, 'Location', 'best')
-            end
+            xlim(winTime([1 end]))
+            xlabel('Time from train start (s)')
+            title(sprintf('B%d T%d: %s', blockCol(trainLoop), trainCol(trainLoop), ...
+                          decisionText{trainLoop}), 'Color', decisionColour{colourIdx})
         end
-        xlabel('Time from GRIN start (s)')
-        linkaxes(axLaserCheck, 'x')
     end
 end
 

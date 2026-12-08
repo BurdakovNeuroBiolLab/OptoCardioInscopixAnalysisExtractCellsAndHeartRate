@@ -80,6 +80,11 @@ for offsetLoop = 1:numel(offsetX)
 end
 offered = ismember(outlineOwner, cellIdx);       % outlines of cells in the GUI
 
+% The map TIFF has the ROI outlines burnt in (white, with anti-aliased grey
+% edges; the white was replaced by a flat grey). Paint over them from the
+% surrounding pixels, so hidden ROIs leave no trace on the map.
+bgImage = removeOutlines(bgImage, outlineY, outlineX, outlineHalfWidth + 2);
+
 % Filled ROI interiors, so a click anywhere inside an ROI selects it
 roiLabel = roiInteriors([imageHeight imageWidth], outlineY, outlineX, ...
                         outlineOwner .* offered);
@@ -700,6 +705,37 @@ if ~isfield(aligned, 'decisionNames')
     aligned.decisionColour = {[0 0.8 0], [1 0.6 0], [1 0.2 0.2]};
 end
 guiData.aligned = aligned;
+end
+
+function cleanImage = removeOutlines(mapImage, outlineY, outlineX, halfWidth)
+% Fill the outline pixels (and halfWidth pixels around them) inwards from
+% their edges with the mean of the already known 8-neighbours.
+cleanImage = mapImage;
+if isempty(outlineY)
+    return
+end
+toFill = false(size(mapImage));
+toFill(sub2ind(size(mapImage), outlineY, outlineX)) = true;
+toFill = conv2(double(toFill), ones(2 * halfWidth + 1), 'same') > 0;
+known = ~toFill;
+cleanImage(toFill) = 0;
+neighbours = ones(3);
+neighbours(2, 2) = 0;
+for fillLoop = 1:numel(mapImage)
+    if ~any(toFill(:))
+        break
+    end
+    neighbourSum   = conv2(cleanImage .* known, neighbours, 'same');
+    neighbourCount = conv2(double(known), neighbours, 'same');
+    frontier = toFill & neighbourCount > 0;
+    if ~any(frontier(:))                     % nothing known at all
+        cleanImage(toFill) = median(mapImage(:));
+        break
+    end
+    cleanImage(frontier) = neighbourSum(frontier) ./ neighbourCount(frontier);
+    known(frontier)  = true;
+    toFill(frontier) = false;
+end
 end
 
 function roiLabel = roiInteriors(imageSize, outlineY, outlineX, outlineOwner)
