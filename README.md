@@ -72,10 +72,10 @@ Files starting with `._` (macOS resource files) are ignored by every script.
   artefact) as reject. The result is `burstTable` (one row per train, with
   onset in cell-trace time) and `laserDecisionDS` (per frame: 1 keep,
   2 misfire, 0 reject), and the laser panel colours the trains green / orange
-  / red. One check figure shows every block: an ECG row and an HR row per
-  block, one column per train, `trainWindowSec` = 5 s either side, laser
-  pulses shaded, each titled with its decision; all panels share the same y
-  axes. Set
+  / red. A check figure per block shows the ECG (top) and HR (bottom) with
+  all its trains (T1, T2, ... labelled with their decision),
+  `trainWindowSec` = 5 s before the first and after the last train, laser
+  pulses shaded; all panels share the same y axes. Set
   `classifyLaser = false` to skip this. The model needs the Statistics and
   Machine Learning and Signal Processing Toolboxes. It was trained on
   photometry recordings from the same rig (same ECG amplifier, 8 pulses at

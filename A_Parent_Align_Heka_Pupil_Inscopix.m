@@ -568,24 +568,26 @@ if classifyLaser
                                          [nFrames 1], @mode, NaN);
         end
 
-        % Check figure: all blocks in one figure. Each block has an ECG row
-        % and an HR row, one column per train, trainWindowSec either side of
-        % the train. The train itself is in its decision colour, laser pulses
-        % shaded blue. All panels share the same ECG / HR y axes.
+        % Check figures: one per block, ECG panel on top and HR panel below,
+        % from trainWindowSec before its first train to trainWindowSec after
+        % its last. Every train is drawn in its decision
+        % colour and labelled T1, T2, ...; laser pulses shaded blue. All
+        % panels share the same ECG / HR y axes.
         ecgCrop       = extractedMatGRINcrop(:, strcmp(outTitles, 'ECG'));
         windowSamples = round(trainWindowSec / sampleSec);
         decisionText  = cellstr(decision);
         rowTraces     = {ecgCrop, hrCrop};
         rowNames      = {'ECG', 'HR (bpm)'};
         nRowTypes     = numel(rowTraces);
-        trainWinIdx   = cell(nTrains, 1);
-        for trainLoop = 1:nTrains
-            trainWinIdx{trainLoop} = ...
-                (max(1, trainStartIdx(trainLoop) - windowSamples) : ...
-                 min(nCrop, trainEndIdx(trainLoop) + windowSamples))';
+        blockWinIdx   = cell(nBlocks, 1);
+        for blockLoop = 1:nBlocks
+            blockTrains = find(blockCol == blockLoop);
+            blockWinIdx{blockLoop} = ...
+                (max(1, min(trainStartIdx(blockTrains)) - windowSamples) : ...
+                 min(nCrop, max(trainEndIdx(blockTrains)) + windowSamples))';
         end
-        % Common y limits over every train window
-        allWinIdx = unique(vertcat(trainWinIdx{:}));
+        % Common y limits over every block window
+        allWinIdx = unique(vertcat(blockWinIdx{:}));
         rowLims   = zeros(nRowTypes, 2);
         for rowLoop = 1:nRowTypes
             rowValues = rowTraces{rowLoop}(allWinIdx);
@@ -596,27 +598,23 @@ if classifyLaser
                 rowLims(rowLoop, :) = rowLims(rowLoop, 1) + [-1 1];
             end
         end
-        maxTrainsPerBlock = max(trainCol);
-        nGridRows = nBlocks * nRowTypes;
-        figure('Name', sprintf('Laser trains (%s)', laserTreatment), ...
-               'Position', [50 50 max(600, 230 * maxTrainsPerBlock) ...
-                            min(1000, max(400, 150 * nGridRows))]);
-        trainLayout = tiledlayout(nGridRows, maxTrainsPerBlock, ...
-                                  'TileSpacing', 'compact', 'Padding', 'compact');
-        title(trainLayout, sprintf(['Laser trains (%s): keep green, misfire orange, ' ...
-              'reject red; %g s either side'], laserTreatment, trainWindowSec))
-        xlabel(trainLayout, 'Time from train start (s)')
-        for trainLoop = 1:nTrains
-            winIdx  = trainWinIdx{trainLoop};
-            winTime = (winIdx - trainStartIdx(trainLoop)) * sampleSec;  % 0 = train start
-            inTrain = winIdx >= trainStartIdx(trainLoop) & winIdx <= trainEndIdx(trainLoop);
-            colourIdx  = find(strcmp(decisionNames, decisionText{trainLoop}), 1);
-            pulseEdges = diff([false; laserCrop(winIdx) > 0; false]);
-            onStarts   = find(pulseEdges == 1);
-            onEnds     = find(pulseEdges == -1) - 1;
+        for blockLoop = 1:nBlocks
+            figure('Name', sprintf('Laser block %d (%s)', blockLoop, laserTreatment), ...
+                   'Position', [30 + 25 * (blockLoop - 1), 500 - 25 * (blockLoop - 1), 1400, 400]);
+            trainLayout = tiledlayout(nRowTypes, 1, ...
+                                      'TileSpacing', 'compact', 'Padding', 'compact');
+            title(trainLayout, sprintf(['Block %d (%s): keep green, misfire orange, ' ...
+                  'reject red; %g s either side'], blockLoop, laserTreatment, trainWindowSec))
+            xlabel(trainLayout, 'Time from first train (s)')
+            winIdx      = blockWinIdx{blockLoop};
+            blockTrains = find(blockCol == blockLoop);
+            blockStart  = min(trainStartIdx(blockTrains));
+            winTime     = (winIdx - blockStart) * sampleSec;   % 0 = first train
+            pulseEdges  = diff([false; laserCrop(winIdx) > 0; false]);
+            onStarts    = find(pulseEdges == 1);
+            onEnds      = find(pulseEdges == -1) - 1;
             for rowLoop = 1:nRowTypes
-                gridRow = (blockCol(trainLoop) - 1) * nRowTypes + rowLoop;
-                nexttile(trainLayout, (gridRow - 1) * maxTrainsPerBlock + trainCol(trainLoop));
+                nexttile(trainLayout, rowLoop);
                 traceWin = rowTraces{rowLoop}(winIdx);
                 hold on
                 for pulseLoop = 1:numel(onStarts)
@@ -626,22 +624,27 @@ if classifyLaser
                           'FaceAlpha', 0.25);
                 end
                 plot(winTime, traceWin, '-', 'Color', [0.45 0.45 0.45])
-                trainPart = traceWin;
-                trainPart(~inTrain) = NaN;
-                plot(winTime, trainPart, '-', 'Color', decisionColour{colourIdx}, ...
-                     'LineWidth', 1.2)
+                for trainLoop = blockTrains(:)'
+                    colourIdx = find(strcmp(decisionNames, decisionText{trainLoop}), 1);
+                    inTrain   = winIdx >= trainStartIdx(trainLoop) & ...
+                                winIdx <= trainEndIdx(trainLoop);
+                    trainPart = traceWin;
+                    trainPart(~inTrain) = NaN;
+                    plot(winTime, trainPart, '-', 'Color', decisionColour{colourIdx}, ...
+                         'LineWidth', 1.2)
+                    if rowLoop == 1                  % train label above it
+                        text(mean(winTime(inTrain)), rowLims(1, 2), ...
+                             sprintf('T%d %s', trainCol(trainLoop), decisionText{trainLoop}), ...
+                             'Color', decisionColour{colourIdx}, 'FontSize', 8, ...
+                             'FontWeight', 'bold', 'HorizontalAlignment', 'center', ...
+                             'VerticalAlignment', 'bottom', 'Clipping', 'off');
+                    end
+                end
                 hold off
                 xlim(winTime([1 end]))
                 ylim(rowLims(rowLoop, :))
-                set(gca, 'FontSize', 7)
-                if trainCol(trainLoop) == 1
-                    ylabel(sprintf('B%d %s', blockCol(trainLoop), rowNames{rowLoop}))
-                end
-                if rowLoop == 1
-                    title(sprintf('B%d T%d: %s', blockCol(trainLoop), trainCol(trainLoop), ...
-                                  decisionText{trainLoop}), 'Color', decisionColour{colourIdx}, ...
-                          'FontSize', 8)
-                end
+                set(gca, 'FontSize', 8)
+                ylabel(rowNames{rowLoop})
             end
         end
     end
