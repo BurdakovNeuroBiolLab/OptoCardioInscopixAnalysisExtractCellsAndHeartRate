@@ -6,7 +6,8 @@
 %
 % Steps
 %   1. pupilCircleFit.m           -> pupil diameter per video frame
-%   2. plot_cellmap_and_traces.m  -> t (s), data, cell map figure
+%   2. plot_cellmap_and_traces.m  -> t (s), data, cell map outlines (its
+%                                    figure only if showCellMapFigure)
 %   3. Extract_HekaData_GRIN.m    -> extractedMatGRINcrop (2.5 ms)
 %   4. alignPupilToHeka.m         -> pupil added as column 8, using
 %                                    the Cam Synch high period
@@ -15,8 +16,8 @@
 %      continuous_hrv_mouse.m)
 %   6b. Laser pulse trains labelled keep / misfire / reject by the ECG burst
 %      model (classifyECGBursts.m, ECGBurstModel.mat), with the opto / ctrl rule
-%   7. Running, heart rate, RMSSD, laser and pupil added under the traces in
-%      the plot_cellmap_and_traces figure
+%   7. If showCellMapFigure: running, heart rate, RMSSD, laser and pupil
+%      added under the traces in the plot_cellmap_and_traces figure
 %
 % The current folder must contain exactly one of each:
 %   *zoompup*.csv (DeepLabCut pupil), *celltrace.csv, *celltrace-props.csv,
@@ -64,8 +65,12 @@ nCellsToShow = [];    % cells shown as traces in the final graph, by position in
                       % cells" (their traces in colour, these cells black on the map).
 durationTol = 0.02;   % warn if GRIN-high time and trace length differ by more
 saveAligned = true;   % save hekaDS etc. to a .mat file in the current folder
-saveFigure  = true;   % save the main figure (cell map, selected cells' traces,
-                      % HEKA/pupil panels) as .tif and .svg in the current folder
+showCellMapFigure = false;  % true = also draw the static cell map + traces
+                            % figure (with the HEKA/pupil panels) and the
+                            % "Unlikely to be cells" figure; the cell
+                            % selection GUI shows the same and more
+saveFigure  = true;   % if showCellMapFigure: save that figure as .tif and .svg
+                      % in the current folder
 figureDpi   = 300;    % resolution of the .tif
 openCellSelector = true;  % open select_cells_gui at the end to pick cells and
                           % save them with pupil, running, heart rate and laser
@@ -657,53 +662,55 @@ pupilDS = hekaDS(:, 8);                                    % pupil diameter (px)
 %% ---------------- 7. Add running, HR, RMSSD, laser and pupil to the figure
 % Same figure as plot_cellmap_and_traces; the traces panel is shortened and
 % five panels on the same time axis are added beneath it.
-trPos  = get(axTr, 'Position');                % [left bottom width height]
-panelH = 0.05; panelGap = 0.012;
-nBelow = 5;
-belowTop = trPos(2) + nBelow * (panelH + panelGap);
-set(axTr, 'Position', [trPos(1) belowTop trPos(3) trPos(2) + trPos(4) - belowTop]);
-xlabel(axTr, '');
-set(axTr, 'XTickLabel', []);
+if showCellMapFigure
+    trPos  = get(axTr, 'Position');                % [left bottom width height]
+    panelH = 0.05; panelGap = 0.012;
+    nBelow = 5;
+    belowTop = trPos(2) + nBelow * (panelH + panelGap);
+    set(axTr, 'Position', [trPos(1) belowTop trPos(3) trPos(2) + trPos(4) - belowTop]);
+    xlabel(axTr, '');
+    set(axTr, 'XTickLabel', []);
 
-belowY    = {runDS, hrDS, hrvDS.RMSSD, laserDS, pupilDS};
-belowName = {'Run (ticks/s)', 'HR (bpm)', 'RMSSD (ms)', 'Laser', 'Pupil (px)'};
-belowCol  = {[0.3 0.8 1], [1 0.35 0.35], [1 0.55 0.8], [0.4 1 0.4], [1 0.8 0.3]};
-laserPanel = 4;
-axBelow   = gobjects(nBelow, 1);
-for p = 1:nBelow
-    y0 = belowTop - p * (panelH + panelGap);
-    axBelow(p) = axes(fig, 'Position', [trPos(1) y0 trPos(3) panelH]);
-    if p == laserPanel
-        laserBaseCol = belowCol{p};
-        if any(~isnan(laserDecisionDS))
-            laserBaseCol = [0.6 0.6 0.6];          % grey, so the decision colours stand out
-        end
-        stairs(axBelow(p), t, belowY{p}, 'Color', laserBaseCol, 'LineWidth', 1);
-        if any(~isnan(laserDecisionDS))
-            % Laser trains coloured by decision: keep / misfire / reject
-            hold(axBelow(p), 'on');
-            for decisionLoop = 1:numel(decisionNames)
-                laserByDecision = belowY{p};
-                laserByDecision(laserDecisionDS ~= decisionCodes(decisionLoop)) = NaN;
-                stairs(axBelow(p), t, laserByDecision, ...
-                       'Color', decisionColour{decisionLoop}, 'LineWidth', 1.5);
+    belowY    = {runDS, hrDS, hrvDS.RMSSD, laserDS, pupilDS};
+    belowName = {'Run (ticks/s)', 'HR (bpm)', 'RMSSD (ms)', 'Laser', 'Pupil (px)'};
+    belowCol  = {[0.3 0.8 1], [1 0.35 0.35], [1 0.55 0.8], [0.4 1 0.4], [1 0.8 0.3]};
+    laserPanel = 4;
+    axBelow   = gobjects(nBelow, 1);
+    for p = 1:nBelow
+        y0 = belowTop - p * (panelH + panelGap);
+        axBelow(p) = axes(fig, 'Position', [trPos(1) y0 trPos(3) panelH]);
+        if p == laserPanel
+            laserBaseCol = belowCol{p};
+            if any(~isnan(laserDecisionDS))
+                laserBaseCol = [0.6 0.6 0.6];          % grey, so the decision colours stand out
             end
-            hold(axBelow(p), 'off');
+            stairs(axBelow(p), t, belowY{p}, 'Color', laserBaseCol, 'LineWidth', 1);
+            if any(~isnan(laserDecisionDS))
+                % Laser trains coloured by decision: keep / misfire / reject
+                hold(axBelow(p), 'on');
+                for decisionLoop = 1:numel(decisionNames)
+                    laserByDecision = belowY{p};
+                    laserByDecision(laserDecisionDS ~= decisionCodes(decisionLoop)) = NaN;
+                    stairs(axBelow(p), t, laserByDecision, ...
+                           'Color', decisionColour{decisionLoop}, 'LineWidth', 1.5);
+                end
+                hold(axBelow(p), 'off');
+            end
+            ylim(axBelow(p), [-0.1 1.1]);
+        else
+            plot(axBelow(p), t, belowY{p}, 'Color', belowCol{p}, 'LineWidth', 1);
         end
-        ylim(axBelow(p), [-0.1 1.1]);
-    else
-        plot(axBelow(p), t, belowY{p}, 'Color', belowCol{p}, 'LineWidth', 1);
+        set(axBelow(p), 'Color', 'k', 'XColor', 'w', 'YColor', 'w', 'TickDir', 'out', ...
+            'FontSize', 7, 'Box', 'off');
+        ylabel(axBelow(p), belowName{p}, 'Color', belowCol{p}, 'FontSize', 8);
+        if p < nBelow
+            set(axBelow(p), 'XTickLabel', []);
+        end
     end
-    set(axBelow(p), 'Color', 'k', 'XColor', 'w', 'YColor', 'w', 'TickDir', 'out', ...
-        'FontSize', 7, 'Box', 'off');
-    ylabel(axBelow(p), belowName{p}, 'Color', belowCol{p}, 'FontSize', 8);
-    if p < nBelow
-        set(axBelow(p), 'XTickLabel', []);
-    end
+    xlabel(axBelow(end), 'Time (s)', 'Color', 'w');
+    linkaxes([axTr; axBelow], 'x');
+    xlim(axTr, [t(1) t(end)]);
 end
-xlabel(axBelow(end), 'Time (s)', 'Color', 'w');
-linkaxes([axTr; axBelow], 'x');
-xlim(axTr, [t(1) t(end)]);
 
 %% ---------------- Optional: ECG peak check ----------------
 if showHRCheck
@@ -738,7 +745,7 @@ if saveAligned
     fprintf('Saved %s\n', alignedFile);
 end
 
-if saveFigure
+if saveFigure && showCellMapFigure
     [~, tracesBase] = fileparts(traceFile);
     figBase = fullfile(pwd, [tracesBase '_cellmap_traces']);
     set(fig, 'InvertHardcopy', 'off', 'PaperPositionMode', 'auto');  % keep black background

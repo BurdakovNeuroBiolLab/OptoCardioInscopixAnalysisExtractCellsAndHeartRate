@@ -203,18 +203,22 @@ P = struct('cxI', cxI, 'cyI', cyI, 'sizeAll', sizeAll, 'imageScale', imageScale,
            't', t, 'data', data, 'traceCol', traceCol, ...
            'normalizeTraces', normalizeTraces, 'spacing', spacing);
 
-%% ---------------- Figure 1: selected cells ----------------
-% Selected cells in colour; all other outlines grey.
-rgb = makeOutlineRGB(bg, wy, wx, owner, plotIdx, [], colsAll, lineThickness);
-[fig, axMap, axTr] = drawMapAndTraces(rgb, plotIdx, P, mf, strrep(mf, '_', '\_'));
+% A parent script can set showCellMapFigure = false to skip the figures
+% (it then only needs the data and outlines read above).
+if ~exist('showCellMapFigure', 'var') || showCellMapFigure
+    %% ---------------- Figure 1: selected cells ----------------
+    % Selected cells in colour; all other outlines grey.
+    rgb = makeOutlineRGB(bg, wy, wx, owner, plotIdx, [], colsAll, lineThickness);
+    [fig, axMap, axTr] = drawMapAndTraces(rgb, plotIdx, P, mf, strrep(mf, '_', '\_'));
 
-%% ---------------- Figure 2: unlikely to be cells ----------------
-% Cells outside nCellsToShow in colour (map and traces); the selected cells
-% are drawn black on the map and not plotted as traces.
-if ~isempty(otherIdx)
-    rgbOther = makeOutlineRGB(bg, wy, wx, owner, otherIdx, plotIdx, colsAll, lineThickness);
-    [figOther, axMapOther, axTrOther] = drawMapAndTraces(rgbOther, otherIdx, P, ...
-        'Unlikely to be cells', ['Unlikely to be cells: ' strrep(mf, '_', '\_')]);
+    %% ---------------- Figure 2: unlikely to be cells ----------------
+    % Cells outside nCellsToShow in colour (map and traces); the selected
+    % cells are drawn black on the map and not plotted as traces.
+    if ~isempty(otherIdx)
+        rgbOther = makeOutlineRGB(bg, wy, wx, owner, otherIdx, plotIdx, colsAll, lineThickness);
+        [figOther, axMapOther, axTrOther] = drawMapAndTraces(rgbOther, otherIdx, P, ...
+            'Unlikely to be cells', ['Unlikely to be cells: ' strrep(mf, '_', '\_')]);
+    end
 end
 
 %% ---------------- Helpers ----------------

@@ -80,7 +80,9 @@ Files starting with `._` (macOS resource files) are ignored by every script.
   Machine Learning and Signal Processing Toolboxes. It was trained on
   photometry recordings from the same rig (same ECG amplifier, 8 pulses at
   15 Hz per train), so it applies to the GRIN recordings unchanged.
-  The `plot_cellmap_and_traces` figure gets five panels under the cell
+  The static cell map + traces figure is off by default
+  (`showCellMapFigure = false`), since the cell selection GUI shows the same.
+  With `showCellMapFigure = true`, the `plot_cellmap_and_traces` figure gets five panels under the cell
   traces on the same time axis: running (encoder ticks/s), heart rate,
   RMSSD, laser and pupil diameter. Set `nCellsToShow` at the top to a range of cells (1 = C00, e.g.
   `1:10` or `5:20`; [] = all). The cells outside the range go to a second
@@ -105,7 +107,8 @@ Files starting with `._` (macOS resource files) are ignored by every script.
   traces, with status and colour header rows), `<name>.mat` (the selected
   traces, names, colours and centroids with pupil, running, heart rate, HRV,
   laser decisions and the laser train table) and `<name>_figure.tif` / `.svg`
-  (map with the selected ROIs, their traces and the four panels).
+  (map with the selected ROIs, their traces and the four panels). The GUI
+  stays open after saving; close it when you are done.
 - `plot_cellmap_and_traces.m`: plots the cell map with colour-coded,
   labelled ROIs (left) next to the stacked traces in matching colours (right).
 - `Extract_HekaData_GRIN.m`: loads the HEKA sweeps, concatenates
