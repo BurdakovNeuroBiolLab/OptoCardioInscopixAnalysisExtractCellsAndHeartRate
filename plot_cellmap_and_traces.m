@@ -41,6 +41,9 @@ end
 propsPattern = 'celltrace-props\.csv$';    % e.g. m945_celltrace-props.csv
 tracePattern = 'celltrace\.csv$';          % e.g. m945_celltrace.csv
 mapPattern   = 'cellmap\.tiff?$';          % e.g. m945_cellmap.tif (not *_cellmap_traces.tif)
+% If more than one file matches a pattern, the one whose name contains this
+% is used (e.g. m954_..._001_cnmfe_celltrace-props.csv). '' = no preference.
+preferPattern = 'cnmfe';
 
 %% ---------------- Find files in the current folder ----------------
 dataDir = pwd;
@@ -50,9 +53,9 @@ listing = listing(~[listing.isdir]);
 names   = {listing.name};
 names   = names(~startsWith(names, '.'));   % skip hidden files, incl. macOS '._' files
 
-propsFile = findOneFile(dataDir, names, propsPattern, 'cell PROPS csv');
-traceFile = findOneFile(dataDir, names, tracePattern, 'cell TRACES csv');
-mapFile   = findOneFile(dataDir, names, mapPattern,   'cell MAP tif');
+propsFile = findOneFile(dataDir, names, propsPattern, 'cell PROPS csv', preferPattern);
+traceFile = findOneFile(dataDir, names, tracePattern, 'cell TRACES csv', preferPattern);
+mapFile   = findOneFile(dataDir, names, mapPattern,   'cell MAP tif', preferPattern);
 
 [~, pn, pe] = fileparts(propsFile); pf = [pn pe];
 [~, tn, te] = fileparts(traceFile); tf = [tn te];
@@ -308,10 +311,17 @@ if isempty(x), v = 0; return; end
 v = x(max(1, min(numel(x), round(p / 100 * numel(x)))));
 end
 
-function f = findOneFile(folder, names, pattern, label)
-% Return the full path of the single file in NAMES matching PATTERN.
-% Errors if no file or more than one file matches.
+function f = findOneFile(folder, names, pattern, label, preferPattern)
+% Return the full path of the single file in NAMES matching PATTERN. If
+% several match, keep those whose name also contains PREFERPATTERN.
+% Errors if no file, or still more than one file, matches.
 hit = names(~cellfun(@isempty, regexpi(names, pattern, 'once')));
+if numel(hit) > 1 && nargin >= 5 && ~isempty(preferPattern)
+    preferred = hit(contains(hit, preferPattern, 'IgnoreCase', true));
+    if ~isempty(preferred)
+        hit = preferred;
+    end
+end
 if isempty(hit)
     error('No %s found in:\n  %s\n(expected a file name matching "%s").', ...
           label, folder, pattern);

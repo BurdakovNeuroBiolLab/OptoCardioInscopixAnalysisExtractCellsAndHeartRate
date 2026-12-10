@@ -41,6 +41,9 @@ by name. Each recording folder holds exactly one of each:
 - `*L.mat`: HEKA export
 - `*zoompup*.csv`: DeepLabCut pupil tracking
 
+If a folder has several cell props, traces or map files, the ones with
+`cnmfe` in their name are used (`preferPattern` in
+`plot_cellmap_and_traces.m`).
 Files starting with `._` (macOS resource files) are ignored by every script.
 
 ## Scripts
